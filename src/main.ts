@@ -211,8 +211,9 @@ export function mountApp(root: HTMLElement): { destroy: () => void } {
       const recording = activeRecording
       activeRecording = null
       recording?.stream.getTracks().forEach((track) => track.stop())
-      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'video/webm' })
-      downloadBlob(blob, buildRecordingFileName())
+      const finalMimeType = recorder.mimeType || mimeType || 'video/webm'
+      const blob = new Blob(chunks, { type: finalMimeType })
+      downloadBlob(blob, buildRecordingFileName(finalMimeType))
       if (mode === 'recording') {
         setMode('idle')
       }
@@ -336,7 +337,7 @@ function pickSupportedRecordingMimeType(): string | null {
     return null
   }
 
-  const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+  const candidates = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
   for (const candidate of candidates) {
     if (window.MediaRecorder.isTypeSupported(candidate)) {
       return candidate
@@ -345,9 +346,10 @@ function pickSupportedRecordingMimeType(): string | null {
   return null
 }
 
-function buildRecordingFileName(): string {
+function buildRecordingFileName(mimeType: string): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  return `radial-engine-demo-${stamp}.webm`
+  const extension = mimeType.includes('mp4') ? 'mp4' : 'webm'
+  return `radial-engine-demo-${stamp}.${extension}`
 }
 
 function downloadBlob(blob: Blob, fileName: string): void {
