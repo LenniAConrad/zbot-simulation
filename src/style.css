@@ -1,0 +1,185 @@
+:root {
+  font-family: 'Space Mono', 'Fira Code', 'Courier New', monospace;
+  line-height: 1.35;
+  font-weight: 400;
+  color: #000000;
+  background-color: #ffffff;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: #ffffff;
+  color: #000000;
+}
+
+#app {
+  width: 100%;
+  min-height: 100vh;
+}
+
+.engine-app {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  background: #ffffff;
+}
+
+.toolbar {
+  border-bottom: 1px solid #000000;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  background: #ffffff;
+}
+
+.controls-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+button,
+input {
+  font: inherit;
+  color: #000000;
+  background: #ffffff;
+  border: 1px solid #000000;
+}
+
+button {
+  padding: 6px 10px;
+  cursor: pointer;
+  min-height: 34px;
+}
+
+button:hover {
+  background: #f0f0f0;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #000000;
+  outline-offset: 1px;
+}
+
+.control-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #000000;
+  padding: 5px 8px;
+  min-height: 34px;
+}
+
+.control-field span {
+  white-space: nowrap;
+}
+
+input[type='range'] {
+  width: 180px;
+  accent-color: #000000;
+}
+
+input[type='number'] {
+  width: 72px;
+  padding: 2px 4px;
+}
+
+#crank-angle-input {
+  width: 98px;
+}
+
+.mono {
+  min-width: 68px;
+  text-align: right;
+}
+
+.readout {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+}
+
+.readout div {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.readout dt {
+  margin: 0;
+  font-weight: 700;
+}
+
+.readout dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.warnings-row {
+  grid-column: 1 / -1;
+}
+
+.canvas-shell {
+  padding: 12px;
+  min-height: 460px;
+}
+
+#engine-canvas {
+  width: 100%;
+  height: calc(100vh - 250px);
+  min-height: 420px;
+  border: 1px solid #000000;
+  display: block;
+  background: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .readout {
+    grid-template-columns: repeat(2, minmax(150px, 1fr));
+  }
+
+  #engine-canvas {
+    height: calc(100vh - 340px);
+  }
+}
+
+@media (max-width: 600px) {
+  .toolbar {
+    padding: 10px;
+  }
+
+  .controls-group {
+    gap: 8px;
+  }
+
+  .control-field {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  input[type='range'] {
+    width: 130px;
+  }
+
+  .readout {
+    grid-template-columns: 1fr;
+  }
+
+  #engine-canvas {
+    height: calc(100vh - 500px);
+    min-height: 340px;
+  }
+}

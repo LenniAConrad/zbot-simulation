@@ -1,0 +1,360 @@
+import './style.css'
+import { CanvasRenderer } from './render/canvasRenderer'
+import { DEFAULT_ENGINE_CONFIG } from './simulation/engineModel'
+import { EngineSimulationLoop } from './simulation/loop'
+import { bindControls, type ControlBindings } from './ui/controls'
+import { bindReadout } from './ui/readout'
+
+const DEMO_STEP_DELAY_MS = 5000
+const DEMO_RECORD_FPS = 60
+
+export function mountApp(root: HTMLElement): { destroy: () => void } {
+  root.innerHTML = `
+    <div class="engine-app">
+      <section class="toolbar" aria-label="Controls and speed readout">
+        <div class="controls-group">
+          <button id="start-stop-btn" type="button">Start</button>
+          <button id="demo-sequence-btn" type="button">Run Demo</button>
+          <button id="record-demo-btn" type="button">Record Demo</button>
+          <button id="reset-angle-btn" type="button">Reset Angle</button>
+          <button id="sync-right-btn" type="button">Sync Right: OFF</button>
+          <button id="max-extension-circles-btn" type="button">Max Circles: OFF</button>
+          <button id="hooks-btn" type="button">Hooks: OFF</button>
+
+          <label class="control-field" for="rpm-slider">
+            <span>RPM</span>
+            <input id="rpm-slider" type="range" min="0" max="300" step="10" />
+            <span id="rpm-value" class="mono"></span>
+          </label>
+
+          <label class="control-field" for="crank-angle-input">
+            <span>Crank Angle</span>
+            <input id="crank-angle-input" type="number" step="0.1" />
+            <button id="crank-angle-apply-btn" type="button">Set</button>
+          </label>
+
+          <label class="control-field" for="engine-rotation-slider">
+            <span>Engine Rotation</span>
+            <input id="engine-rotation-slider" type="range" min="-300" max="300" step="5" />
+            <span id="engine-rotation-value" class="mono"></span>
+          </label>
+
+          <label class="control-field" for="piston-count-input">
+            <span>Piston Count</span>
+            <input id="piston-count-input" type="number" min="1" max="48" step="1" />
+          </label>
+        </div>
+
+        <dl class="readout" aria-live="polite">
+          <div><dt>Target Speed</dt><dd id="readout-rpm"></dd></div>
+          <div><dt>Angular Velocity</dt><dd id="readout-omega"></dd></div>
+          <div><dt>Crank Angle</dt><dd id="readout-angle"></dd></div>
+          <div><dt>Engine Rot Speed</dt><dd id="readout-body-rotation-speed"></dd></div>
+          <div><dt>Engine Rot Angle</dt><dd id="readout-body-rotation-angle"></dd></div>
+          <div><dt>Sync Mode</dt><dd id="readout-sync-mode"></dd></div>
+          <div><dt>Frame Time</dt><dd id="readout-frame"></dd></div>
+          <div><dt>FPS</dt><dd id="readout-fps"></dd></div>
+          <div class="warnings-row"><dt>Warnings</dt><dd id="readout-warnings"></dd></div>
+        </dl>
+      </section>
+
+      <section class="canvas-shell" aria-label="Radial engine simulation">
+        <canvas id="engine-canvas"></canvas>
+      </section>
+    </div>
+  `
+
+  const canvas = root.querySelector<HTMLCanvasElement>('#engine-canvas')
+  if (!canvas) {
+    throw new Error('Missing canvas element.')
+  }
+  const demoButton = root.querySelector<HTMLButtonElement>('#demo-sequence-btn')
+  if (!demoButton) {
+    throw new Error('Missing demo sequence button.')
+  }
+  const recordDemoButton = root.querySelector<HTMLButtonElement>('#record-demo-btn')
+  if (!recordDemoButton) {
+    throw new Error('Missing record demo button.')
+  }
+
+  const renderer = new CanvasRenderer(canvas)
+  const readout = bindReadout(root)
+  let showMaxExtensionCircles = false
+  let showHooks = false
+
+  let controls: ControlBindings | null = null
+
+  const simulation = new EngineSimulationLoop(DEFAULT_ENGINE_CONFIG, (snapshot, state, config) => {
+    renderer.render(snapshot, state)
+    readout.update(snapshot, state, config.rpm)
+    controls?.updateRunning(state.running)
+    controls?.updateRpm(config.rpm)
+    controls?.updateCrankAngle((state.theta * 180) / Math.PI)
+    controls?.updateBodyRotationSpeed(state.bodyRotationSpeedDeg)
+    controls?.updateSyncRightExtended(state.syncRightExtended)
+    controls?.updateShowMaxExtensionCircles(showMaxExtensionCircles)
+    controls?.updateShowHooks(showHooks)
+  })
+
+  controls = bindControls(
+    root,
+    {
+      onToggleRunning: () => simulation.toggleRunning(),
+      onResetAngle: () => simulation.resetAngle(),
+      onRpmChange: (rpm) => simulation.setRpm(rpm),
+      onSetCrankAngle: (angleDeg) => simulation.setCrankAngleDegrees(angleDeg),
+      onPistonCountChange: (pistonCount) => simulation.setPistonCount(pistonCount),
+      onBodyRotationSpeedChange: (speedDeg) => simulation.setBodyRotationSpeed(speedDeg),
+      onToggleSyncRightExtension: () => simulation.toggleSyncRightExtension(),
+      onToggleMaxExtensionCircles: () => {
+        showMaxExtensionCircles = !showMaxExtensionCircles
+        renderer.setShowMaxExtensionCircles(showMaxExtensionCircles)
+        simulation.renderNow()
+      },
+      onToggleHooks: () => {
+        showHooks = !showHooks
+        renderer.setShowHooks(showHooks)
+        simulation.renderNow()
+      },
+    },
+    {
+      rpm: DEFAULT_ENGINE_CONFIG.rpm,
+      crankAngleDeg: 0,
+      pistonCount: DEFAULT_ENGINE_CONFIG.pistonCount,
+      bodyRotationSpeedDeg: 0,
+      syncRightExtended: false,
+      showMaxExtensionCircles: false,
+      showHooks: false,
+      running: false,
+    },
+  )
+
+  const setMaxCircles = (enabled: boolean): void => {
+    showMaxExtensionCircles = enabled
+    renderer.setShowMaxExtensionCircles(enabled)
+    simulation.renderNow()
+  }
+
+  const setHooks = (enabled: boolean): void => {
+    showHooks = enabled
+    renderer.setShowHooks(enabled)
+    simulation.renderNow()
+  }
+
+  let cancelDemoSequence: (() => void) | null = null
+  let mode: 'idle' | 'demo' | 'recording' = 'idle'
+  let activeRecording: { recorder: MediaRecorder; stream: MediaStream; chunks: BlobPart[] } | null = null
+  const recordingSupported = supportsCanvasRecording(canvas)
+
+  const setMode = (nextMode: 'idle' | 'demo' | 'recording'): void => {
+    mode = nextMode
+    const busy = nextMode !== 'idle'
+    demoButton.disabled = busy
+    recordDemoButton.disabled = busy || !recordingSupported
+    demoButton.textContent = nextMode === 'demo' ? 'Demo Running...' : 'Run Demo'
+    recordDemoButton.textContent = nextMode === 'recording' ? 'Recording...' : 'Record Demo'
+  }
+
+  const resetDemoState = (): void => {
+    cancelDemoSequence?.()
+    cancelDemoSequence = null
+    simulation.stop()
+    simulation.setSyncRightExtension(false)
+    simulation.setRpm(DEFAULT_ENGINE_CONFIG.rpm)
+    simulation.setPistonCount(DEFAULT_ENGINE_CONFIG.pistonCount)
+    simulation.resetAngle()
+    setMaxCircles(false)
+    setHooks(false)
+  }
+
+  const onDemoClick = (): void => {
+    resetDemoState()
+    setMode('demo')
+
+    cancelDemoSequence = startDemoSequence({
+      simulation,
+      setMaxCircles,
+      setHooks,
+      onComplete: () => {
+        setMode('idle')
+        cancelDemoSequence = null
+      },
+    })
+  }
+
+  const onRecordDemoClick = (): void => {
+    if (!recordingSupported) {
+      window.alert('Recording is not supported in this browser.')
+      return
+    }
+
+    resetDemoState()
+
+    const mimeType = pickSupportedRecordingMimeType()
+    const stream = canvas.captureStream(DEMO_RECORD_FPS)
+    const chunks: BlobPart[] = []
+    const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
+
+    activeRecording = {
+      recorder,
+      stream,
+      chunks,
+    }
+
+    recorder.addEventListener('dataavailable', (event) => {
+      if (event.data.size > 0) {
+        chunks.push(event.data)
+      }
+    })
+
+    recorder.addEventListener('stop', () => {
+      const recording = activeRecording
+      activeRecording = null
+      recording?.stream.getTracks().forEach((track) => track.stop())
+      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'video/webm' })
+      downloadBlob(blob, buildRecordingFileName())
+      if (mode === 'recording') {
+        setMode('idle')
+      }
+    })
+
+    recorder.start(250)
+    setMode('recording')
+
+    cancelDemoSequence = startDemoSequence({
+      simulation,
+      setMaxCircles,
+      setHooks,
+      onComplete: () => {
+        cancelDemoSequence = null
+        if (recorder.state === 'recording') {
+          recorder.stop()
+        }
+      },
+    })
+  }
+
+  demoButton.addEventListener('click', onDemoClick)
+  recordDemoButton.addEventListener('click', onRecordDemoClick)
+
+  const onResize = (): void => {
+    simulation.renderNow()
+  }
+
+  window.addEventListener('resize', onResize)
+  setMode('idle')
+  simulation.renderNow()
+
+  return {
+    destroy: () => {
+      cancelDemoSequence?.()
+      if (activeRecording && activeRecording.recorder.state === 'recording') {
+        activeRecording.recorder.stop()
+      }
+      simulation.stop()
+      controls?.destroy()
+      controls = null
+      demoButton.removeEventListener('click', onDemoClick)
+      recordDemoButton.removeEventListener('click', onRecordDemoClick)
+      window.removeEventListener('resize', onResize)
+      root.innerHTML = ''
+    },
+  }
+}
+
+const appRoot = document.querySelector<HTMLElement>('#app')
+if (appRoot) {
+  mountApp(appRoot)
+}
+
+interface DemoSequenceDeps {
+  simulation: EngineSimulationLoop
+  setMaxCircles: (enabled: boolean) => void
+  setHooks: (enabled: boolean) => void
+  onComplete: () => void
+}
+
+function startDemoSequence({ simulation, setMaxCircles, setHooks, onComplete }: DemoSequenceDeps): () => void {
+  const timers: number[] = []
+
+  const schedule = (stepIndex: number, action: () => void): void => {
+    const timerId = window.setTimeout(action, stepIndex * DEMO_STEP_DELAY_MS)
+    timers.push(timerId)
+  }
+
+  schedule(0, () => {
+    simulation.start()
+  })
+
+  schedule(1, () => {
+    simulation.setPistonCount(10)
+  })
+
+  schedule(2, () => {
+    simulation.stop()
+    simulation.start()
+  })
+
+  schedule(3, () => {
+    simulation.setPistonCount(48)
+  })
+
+  schedule(4, () => {
+    simulation.setRpm(10)
+  })
+
+  schedule(5, () => {
+    simulation.setSyncRightExtension(true)
+  })
+
+  schedule(6, () => {
+    setMaxCircles(true)
+  })
+
+  schedule(7, () => {
+    setHooks(true)
+  })
+
+  // Keep hooks visible for one full delay interval before considering demo complete.
+  schedule(8, () => {
+    onComplete()
+  })
+
+  return () => {
+    for (const timerId of timers) {
+      window.clearTimeout(timerId)
+    }
+  }
+}
+
+function supportsCanvasRecording(canvas: HTMLCanvasElement): boolean {
+  return typeof canvas.captureStream === 'function' && typeof window.MediaRecorder !== 'undefined'
+}
+
+function pickSupportedRecordingMimeType(): string | null {
+  if (typeof window.MediaRecorder === 'undefined') {
+    return null
+  }
+
+  const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+  for (const candidate of candidates) {
+    if (window.MediaRecorder.isTypeSupported(candidate)) {
+      return candidate
+    }
+  }
+  return null
+}
+
+function buildRecordingFileName(): string {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  return `radial-engine-demo-${stamp}.webm`
+}
+
+function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
