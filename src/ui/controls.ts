@@ -1,3 +1,4 @@
+import { normalizePrintExportConfig, type PrintExportConfig } from '../export'
 import { clampPistonCount, clampRpm } from '../simulation/engineModel'
 import {
   clampBodyRotationSpeedDeg,
@@ -15,6 +16,8 @@ export interface ControlCallbacks {
   onToggleSyncRightExtension: () => void
   onToggleMaxExtensionCircles: () => void
   onToggleHooks: () => void
+  onToggleInternals: () => void
+  onExportPrint: (config: PrintExportConfig) => void | Promise<void>
 }
 
 export interface ControlInitialState {
@@ -25,7 +28,10 @@ export interface ControlInitialState {
   syncRightExtended: boolean
   showMaxExtensionCircles: boolean
   showHooks: boolean
+  showInternals: boolean
   running: boolean
+  exportBusy: boolean
+  printExportConfig: PrintExportConfig
 }
 
 export interface ControlBindings {
@@ -36,6 +42,8 @@ export interface ControlBindings {
   updateSyncRightExtended: (enabled: boolean) => void
   updateShowMaxExtensionCircles: (enabled: boolean) => void
   updateShowHooks: (enabled: boolean) => void
+  updateShowInternals: (enabled: boolean) => void
+  updateExportBusy: (busy: boolean) => void
   destroy: () => void
 }
 
@@ -49,6 +57,8 @@ export function bindControls(
   const syncButton = queryElement<HTMLButtonElement>(root, '#sync-right-btn')
   const maxExtensionButton = queryElement<HTMLButtonElement>(root, '#max-extension-circles-btn')
   const hooksButton = queryElement<HTMLButtonElement>(root, '#hooks-btn')
+  const internalsButton = queryElement<HTMLButtonElement>(root, '#internals-btn')
+  const exportButton = queryElement<HTMLButtonElement>(root, '#export-print-btn')
   const rpmSlider = queryElement<HTMLInputElement>(root, '#rpm-slider')
   const rpmValue = queryElement<HTMLElement>(root, '#rpm-value')
   const crankAngleInput = queryElement<HTMLInputElement>(root, '#crank-angle-input')
@@ -56,12 +66,22 @@ export function bindControls(
   const bodyRotationSlider = queryElement<HTMLInputElement>(root, '#engine-rotation-slider')
   const bodyRotationValue = queryElement<HTMLElement>(root, '#engine-rotation-value')
   const pistonInput = queryElement<HTMLInputElement>(root, '#piston-count-input')
+  const outerDiameterInput = queryElement<HTMLInputElement>(root, '#print-outer-diameter-input')
+  const guidePlateThicknessInput = queryElement<HTMLInputElement>(root, '#print-guide-thickness-input')
+  const movingPartThicknessInput = queryElement<HTMLInputElement>(root, '#print-moving-thickness-input')
+  const pinDiameterInput = queryElement<HTMLInputElement>(root, '#print-pin-diameter-input')
+  const pinClearanceInput = queryElement<HTMLInputElement>(root, '#print-pin-clearance-input')
+  const guideClearanceInput = queryElement<HTMLInputElement>(root, '#print-guide-clearance-input')
 
   const onStartStopClick = (): void => callbacks.onToggleRunning()
   const onResetClick = (): void => callbacks.onResetAngle()
   const onSyncClick = (): void => callbacks.onToggleSyncRightExtension()
   const onMaxExtensionClick = (): void => callbacks.onToggleMaxExtensionCircles()
   const onHooksClick = (): void => callbacks.onToggleHooks()
+  const onInternalsClick = (): void => callbacks.onToggleInternals()
+  const onExportClick = (): void => {
+    void callbacks.onExportPrint(readPrintExportConfig())
+  }
 
   const onRpmInput = (): void => {
     const rpm = clampRpm(Number.parseFloat(rpmSlider.value))
@@ -114,6 +134,8 @@ export function bindControls(
   syncButton.addEventListener('click', onSyncClick)
   maxExtensionButton.addEventListener('click', onMaxExtensionClick)
   hooksButton.addEventListener('click', onHooksClick)
+  internalsButton.addEventListener('click', onInternalsClick)
+  exportButton.addEventListener('click', onExportClick)
   rpmSlider.addEventListener('input', onRpmInput)
   crankAngleApplyButton.addEventListener('click', onCrankAngleApplyClick)
   crankAngleInput.addEventListener('keydown', onCrankAngleKeyDown)
@@ -155,10 +177,32 @@ export function bindControls(
 
   const updateShowMaxExtensionCircles = (enabled: boolean): void => {
     maxExtensionButton.textContent = enabled ? 'Max Circles: ON' : 'Max Circles: OFF'
+    maxExtensionButton.setAttribute('aria-pressed', String(enabled))
   }
 
   const updateShowHooks = (enabled: boolean): void => {
     hooksButton.textContent = enabled ? 'Hooks: ON' : 'Hooks: OFF'
+    hooksButton.setAttribute('aria-pressed', String(enabled))
+  }
+
+  const updateShowInternals = (enabled: boolean): void => {
+    internalsButton.textContent = enabled ? 'Internals: CUTAWAY' : 'Internals: OFF'
+    internalsButton.setAttribute('aria-pressed', String(enabled))
+  }
+
+  const updateExportBusy = (busy: boolean): void => {
+    exportButton.disabled = busy
+    exportButton.setAttribute('aria-busy', String(busy))
+    exportButton.textContent = busy ? 'Generating CAD…' : 'Generate Production CAD'
+  }
+
+  const applyPrintConfig = (config: PrintExportConfig): void => {
+    outerDiameterInput.value = String(config.outerDiameterMm)
+    guidePlateThicknessInput.value = String(config.guidePlateThicknessMm)
+    movingPartThicknessInput.value = String(config.movingPartThicknessMm)
+    pinDiameterInput.value = String(config.pinDiameterMm)
+    pinClearanceInput.value = String(config.pinClearanceMm)
+    guideClearanceInput.value = String(config.guideClearanceMm)
   }
 
   updateRunning(initialState.running)
@@ -168,7 +212,10 @@ export function bindControls(
   updateSyncRightExtended(initialState.syncRightExtended)
   updateShowMaxExtensionCircles(initialState.showMaxExtensionCircles)
   updateShowHooks(initialState.showHooks)
+  updateShowInternals(initialState.showInternals)
+  updateExportBusy(initialState.exportBusy)
   pistonInput.value = String(clampPistonCount(initialState.pistonCount))
+  applyPrintConfig(normalizePrintExportConfig(initialState.printExportConfig))
 
   return {
     updateRunning,
@@ -178,12 +225,16 @@ export function bindControls(
     updateSyncRightExtended,
     updateShowMaxExtensionCircles,
     updateShowHooks,
+    updateShowInternals,
+    updateExportBusy,
     destroy: () => {
       startStopButton.removeEventListener('click', onStartStopClick)
       resetButton.removeEventListener('click', onResetClick)
       syncButton.removeEventListener('click', onSyncClick)
       maxExtensionButton.removeEventListener('click', onMaxExtensionClick)
       hooksButton.removeEventListener('click', onHooksClick)
+      internalsButton.removeEventListener('click', onInternalsClick)
+      exportButton.removeEventListener('click', onExportClick)
       rpmSlider.removeEventListener('input', onRpmInput)
       crankAngleApplyButton.removeEventListener('click', onCrankAngleApplyClick)
       crankAngleInput.removeEventListener('keydown', onCrankAngleKeyDown)
@@ -191,6 +242,17 @@ export function bindControls(
       pistonInput.removeEventListener('change', onPistonCountInput)
       pistonInput.removeEventListener('blur', onPistonCountInput)
     },
+  }
+
+  function readPrintExportConfig(): PrintExportConfig {
+    return normalizePrintExportConfig({
+      outerDiameterMm: Number.parseFloat(outerDiameterInput.value),
+      guidePlateThicknessMm: Number.parseFloat(guidePlateThicknessInput.value),
+      movingPartThicknessMm: Number.parseFloat(movingPartThicknessInput.value),
+      pinDiameterMm: Number.parseFloat(pinDiameterInput.value),
+      pinClearanceMm: Number.parseFloat(pinClearanceInput.value),
+      guideClearanceMm: Number.parseFloat(guideClearanceInput.value),
+    })
   }
 }
 

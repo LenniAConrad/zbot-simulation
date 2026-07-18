@@ -3,10 +3,104 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Radial Engine Simulator</title>
+    <meta
+      name="description"
+      content="Compare and open the two ZBOT net-climbing wheel mechanism simulations."
+    />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>ZBOT Wheel Mechanism Selector</title>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <main id="selector-app" class="engine-app selector-page">
+      <section class="toolbar" aria-label="Mechanism selector">
+        <div class="version-bar">
+          <span>ZBOT / NET-CLIMBING WHEEL</span>
+          <span>MECHANISM SELECTOR / 02 OPTIONS</span>
+        </div>
+
+        <div class="controls-group" aria-label="Quick mechanism selection">
+          <a class="button-link" href="./rack-pinion.html">Open Pinion + Rack</a>
+          <a class="button-link" href="./radial-engine.html">Open Radial Engine</a>
+        </div>
+
+        <dl class="readout selector-readout">
+          <div><dt>Project</dt><dd>Tsinghua Challenge Cup / ZBOT</dd></div>
+          <div><dt>Mechanisms</dt><dd>2 interactive concepts</dd></div>
+          <div><dt>Hook Profile</dt><dd>shared across both versions</dd></div>
+          <div><dt>Rack Control</dt><dd>independent per hook</dd></div>
+          <div><dt>Radial Control</dt><dd>synchronized central crank</dd></div>
+          <div><dt>Views</dt><dd>sealed exterior + cutaway</dd></div>
+        </dl>
+      </section>
+
+      <section class="canvas-shell selector-shell" aria-label="Available wheel mechanisms">
+        <div class="selector-panel-grid">
+          <article class="selector-panel">
+            <header class="selector-panel-header">
+              <strong>MECHANISM 02 / PINION + RACK</strong>
+              <span>INDIVIDUAL CONTROL</span>
+            </header>
+            <div class="selector-panel-preview" aria-hidden="true">
+              <canvas id="rack-selector-canvas" class="selector-preview-canvas">
+                Rack-and-pinion mechanism preview
+              </canvas>
+            </div>
+            <div class="selector-panel-copy">
+              <p>One geared motor, one guided rack, and one hook per actuator.</p>
+              <dl class="selector-specs">
+                <div><dt>Control</dt><dd>Independent</dd></div>
+                <div><dt>Motion</dt><dd>Rack-driven rocker</dd></div>
+                <div><dt>Hardware</dt><dd>Guides / stops / sensor / linkage</dd></div>
+              </dl>
+              <details class="selector-cad-settings" open>
+                <summary>Hosted production CAD settings</summary>
+                <dl class="selector-specs selector-cad-values">
+                  <div><dt>Wheel</dt><dd>Ø336 mm / 5 mm carriers</dd></div>
+                  <div><dt>Drive</dt><dd>M1.5 / 18T / 56 mm rack travel</dd></div>
+                  <div><dt>Parts</dt><dd>6 mm moving / 0.25 mm fit clearance</dd></div>
+                  <div><dt>Output</dt><dd>STL / OpenSCAD / BOM / manifest</dd></div>
+                </dl>
+              </details>
+              <a class="button-link selector-open" href="./rack-pinion.html">Open simulation →</a>
+            </div>
+          </article>
+
+          <article class="selector-panel">
+            <header class="selector-panel-header">
+              <strong>MECHANISM 01 / RADIAL ENGINE</strong>
+              <span>SYNCHRONIZED</span>
+            </header>
+            <div class="selector-panel-preview" aria-hidden="true">
+              <canvas id="radial-selector-canvas" class="selector-preview-canvas">
+                Radial-engine mechanism preview
+              </canvas>
+            </div>
+            <div class="selector-panel-copy">
+              <p>One supported crank drives multiple guided hook pistons through connecting rods.</p>
+              <dl class="selector-specs">
+                <div><dt>Control</dt><dd>Synchronized</dd></div>
+                <div><dt>Motion</dt><dd>Central crank + rods</dd></div>
+                <div><dt>Hardware</dt><dd>Guides / stops / bearings / carrier</dd></div>
+              </dl>
+              <details class="selector-cad-settings" open>
+                <summary>Hosted production CAD settings</summary>
+                <dl class="selector-specs selector-cad-values">
+                  <div><dt>Wheel</dt><dd>Ø180 mm / 4 mm guide plates</dd></div>
+                  <div><dt>Parts</dt><dd>3 mm moving / Ø4 mm pins</dd></div>
+                  <div><dt>Clearance</dt><dd>0.25 mm pins / 0.35 mm guides</dd></div>
+                  <div><dt>Output</dt><dd>STL / OpenSCAD / BOM / manifest</dd></div>
+                </dl>
+              </details>
+              <a class="button-link selector-open" href="./radial-engine.html">Open simulation →</a>
+            </div>
+          </article>
+        </div>
+
+        <p class="selector-note">
+          Production-oriented kinematic concepts. Engineering validation is required before fabrication.
+        </p>
+      </section>
+    </main>
+    <script type="module" src="/src/selector.ts"></script>
   </body>
 </html>
